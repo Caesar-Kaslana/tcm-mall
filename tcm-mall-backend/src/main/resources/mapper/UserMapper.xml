@@ -1,41 +1,53 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.tcmmall.mapper.UserMapper">
+    <sql id="columns">id, username, nickname, phone, email, avatar, status, token_version, create_time, update_time</sql>
+
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO user (username, password, nickname, phone, email, avatar, status, create_time, update_time)
-        VALUES (#{username}, #{password}, #{nickname}, #{phone}, #{email}, #{avatar}, #{status}, NOW(), NOW())
+        INSERT INTO `user` (username, password, nickname, phone, email, status)
+        VALUES (#{username}, #{password}, #{nickname}, #{phone}, #{email}, 1)
     </insert>
 
     <update id="update">
-        UPDATE user
+        UPDATE `user`
         <set>
-            <if test="nickname != null">nickname = #{nickname},</if>
-            <if test="phone != null">phone = #{phone},</if>
-            <if test="email != null">email = #{email},</if>
-            <if test="avatar != null">avatar = #{avatar},</if>
-            <if test="status != null">status = #{status},</if>
+            <if test="profile.nickname != null">nickname = #{profile.nickname},</if>
+            <if test="profile.phone != null">phone = #{profile.phone},</if>
+            <if test="profile.email != null">email = #{profile.email},</if>
+            <if test="profile.avatar != null">avatar = #{profile.avatar},</if>
             update_time = NOW()
         </set>
         WHERE id = #{id}
     </update>
-
-    <update id="deleteById">
-        UPDATE user SET status = 0 WHERE id = #{id}
+    <update id="updatePassword">
+        UPDATE `user` SET password = #{password}, token_version = token_version + 1, update_time = NOW()
+        WHERE id = #{id}
     </update>
-
-    <select id="selectById" resultType="com.tcmmall.entity.User">
-        SELECT * FROM user WHERE id = #{id} AND status = 1
+    <update id="updateStatus">
+        UPDATE `user` SET status = #{status}, token_version = token_version + 1 WHERE id = #{id}
+    </update>
+    <update id="revokeTokens">
+        UPDATE `user` SET token_version = token_version + 1 WHERE id = #{id}
+    </update>
+    <select id="selectById" resultType="User">
+        SELECT <include refid="columns"/> FROM `user` WHERE id = #{id}
     </select>
-
-    <select id="selectByUsername" resultType="com.tcmmall.entity.User">
-        SELECT * FROM user WHERE username = #{username} AND status = 1
+    <select id="selectForUpdate" resultType="User">
+        SELECT * FROM `user` WHERE id = #{id} FOR UPDATE
     </select>
-
-    <select id="selectList" resultType="com.tcmmall.entity.User">
-        SELECT * FROM user WHERE status = 1
+    <select id="lockById" resultType="long">
+        SELECT id FROM `user` WHERE id = #{id} FOR UPDATE
+    </select>
+    <select id="selectByUsername" resultType="User">
+        SELECT * FROM `user` WHERE username = #{username}
+    </select>
+    <select id="selectList" resultType="User">
+        SELECT <include refid="columns"/> FROM `user`
         <if test="keyword != null and keyword != ''">
-            AND (username LIKE CONCAT('%', #{keyword}, '%') OR nickname LIKE CONCAT('%', #{keyword}, '%'))
+            WHERE username LIKE CONCAT('%', #{keyword}, '%') OR nickname LIKE CONCAT('%', #{keyword}, '%')
+                OR phone LIKE CONCAT('%', #{keyword}, '%')
         </if>
-        ORDER BY create_time DESC
+        ORDER BY id DESC
     </select>
+    <select id="count" resultType="long">SELECT COUNT(*) FROM `user`</select>
 </mapper>

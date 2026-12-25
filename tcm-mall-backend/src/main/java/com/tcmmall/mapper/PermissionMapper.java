@@ -10,6 +10,7 @@ public interface PermissionMapper {
     int update(Permission permission);
     int deleteById(Long id);
     Permission selectById(Long id);
+    List<Permission> selectTreeForUpdate();
     List<Permission> selectList(@Param("type") Integer type);
     List<Permission> selectByRoleId(Long roleId);
     List<Permission> selectByRoleIds(@Param("roleIds") List<Long> roleIds);

@@ -1,103 +1,55 @@
 package com.tcmmall.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tcmmall.annotation.PublicApi;
+import com.tcmmall.config.AiProperties;
+import com.tcmmall.dto.AiChat.*;
+import com.tcmmall.exception.BusinessException;
+import com.tcmmall.service.TcmAiService;
 import com.tcmmall.vo.Result;
-import org.springframework.beans.factory.annotation.Value;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.http.MediaType;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
-import java.util.*;
+import java.util.List;
 
+@PublicApi
 @RestController
 @RequestMapping("/api/ai")
+@RequiredArgsConstructor
 public class AiController {
+    private final TcmAiService ai;
+    private final ThreadPoolTaskExecutor aiExecutor;
+    private final AiProperties properties;
 
-    @Value("${deepseek.api.key}")
-    private String apiKey;
-
-    @Value("${deepseek.api.url}")
-    private String apiUrl;
-
-    @Value("${deepseek.api.model}")
-    private String model;
-
-    private static final HttpClient client = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .build();
-
-    private static final ObjectMapper mapper = new ObjectMapper();
-
-    private static final String SYSTEM_PROMPT = "你是中医商城（TCM Mall）的智能助手，精通中医药知识，也熟悉本商城的使用方法。" +
-            "你的能力包括：1. 中医药知识：解答中药功效、禁忌、用法用量、养生建议等；" +
-            "2. 商城帮助：指导用户注册登录、浏览商品、下单购物、管理订单等操作。" +
-            "回答要求：用中文回答，简洁友好；" +
-            "如果是中医健康问题，补充\"以上内容仅供参考，具体用药请咨询专业医师\"；" +
-            "如果问题超出范围，礼貌引导用户回到中医或商城相关话题。";
+    @GetMapping("/suggestions")
+    public Result<List<Suggestions>> suggestions() {
+        return Result.success(List.of(
+                new Suggestions("症状调理", List.of("经常熬夜，眼睛干涩，有什么茶饮？", "低头族肩颈酸痛，怎么挑选按摩器？")),
+                new Suggestions("体质养生", List.of("容易疲劳乏力，黄芪和人参怎么选？", "湿气重，陈皮和薏米茶有什么区别？")),
+                new Suggestions("送礼推荐", List.of("送长辈的本草礼盒有哪些？", "想给父母挑一款新会陈皮。")),
+                new Suggestions("商城服务", List.of("多少钱包邮？", "怎么下单和支付？", "已发货如何申请退款？"))));
+    }
 
     @PostMapping("/chat")
-    public Result<Map<String, Object>> chat(@RequestBody Map<String, Object> body) {
+    public Result<Response> chat(@Valid @RequestBody Request request) {
+        return Result.success(ai.chat(request));
+    }
+
+    @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter stream(@Valid @RequestBody Request request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-cache, no-transform");
+        response.setHeader("X-Accel-Buffering", "no");
+        SseEmitter emitter = new SseEmitter(properties.timeout().toMillis() + 10_000L);
         try {
-            String message = (String) body.get("message");
-            if (message == null || message.isBlank()) {
-                return Result.error(400, "请输入问题");
-            }
-
-            @SuppressWarnings("unchecked")
-            List<Map<String, String>> history = (List<Map<String, String>>) body.get("history");
-
-            List<Map<String, String>> messages = new ArrayList<>();
-            messages.add(Map.of("role", "system", "content", SYSTEM_PROMPT));
-
-            if (history != null) {
-                for (Map<String, String> msg : history) {
-                    messages.add(Map.of(
-                            "role", msg.get("role"),
-                            "content", msg.get("content")
-                    ));
-                }
-            }
-
-            messages.add(Map.of("role", "user", "content", message));
-
-            Map<String, Object> requestBody = new HashMap<>();
-            requestBody.put("model", model);
-            requestBody.put("messages", messages);
-            requestBody.put("temperature", 0.7);
-            requestBody.put("max_tokens", 2000);
-
-            String jsonBody = mapper.writeValueAsString(requestBody);
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(apiUrl))
-                    .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + apiKey)
-                    .timeout(Duration.ofSeconds(30))
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                    .build();
-
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-
-            if (response.statusCode() == 200) {
-                Map<String, Object> respMap = mapper.readValue(response.body(), Map.class);
-                @SuppressWarnings("unchecked")
-                List<Map<String, Object>> choices = (List<Map<String, Object>>) respMap.get("choices");
-                if (choices != null && !choices.isEmpty()) {
-                    @SuppressWarnings("unchecked")
-                    Map<String, String> msg = (Map<String, String>) choices.get(0).get("message");
-                    String reply = msg.get("content");
-                    Map<String, Object> data = new HashMap<>();
-                    data.put("reply", reply);
-                    return Result.success(data);
-                }
-            }
-
-            return Result.error(500, "AI 服务响应异常，请稍后再试");
-        } catch (Exception e) {
-            return Result.error(500, "AI 服务暂时不可用：" + e.getMessage());
+            aiExecutor.execute(() -> ai.stream(request, emitter));
+        } catch (TaskRejectedException e) {
+            throw new BusinessException(429, "导购服务繁忙，请稍后再试");
         }
+        return emitter;
     }
 }

@@ -1,50 +1,41 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.tcmmall.mapper.OrderMapper">
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO `order` (order_no, user_id, receiver_name, receiver_phone, receiver_address, total_amount, status, pay_time, ship_time, receive_time, create_time, update_time)
-        VALUES (#{orderNo}, #{userId}, #{receiverName}, #{receiverPhone}, #{receiverAddress}, #{totalAmount}, #{status}, #{payTime}, #{shipTime}, #{receiveTime}, NOW(), NOW())
+        INSERT INTO `order` (order_no, user_id, receiver_name, receiver_phone, receiver_address, goods_amount,
+                             shipping_fee, total_amount, remark, status)
+        VALUES (#{orderNo}, #{userId}, #{receiverName}, #{receiverPhone}, #{receiverAddress}, #{goodsAmount},
+                #{shippingFee}, #{totalAmount}, #{remark}, #{status})
     </insert>
-
-    <update id="update">
-        UPDATE `order`
-        <set>
-            <if test="status != null">status = #{status},</if>
-            <if test="payTime != null">pay_time = #{payTime},</if>
-            <if test="shipTime != null">ship_time = #{shipTime},</if>
-            <if test="receiveTime != null">receive_time = #{receiveTime},</if>
-            update_time = NOW()
-        </set>
-        WHERE id = #{id}
+    <update id="updateState">
+        UPDATE `order` SET status = #{order.status}, pay_method = #{order.payMethod},
+            pay_time = #{order.payTime}, ship_time = #{order.shipTime}, receive_time = #{order.receiveTime},
+            tracking_no = #{order.trackingNo}, refund_reason = #{order.refundReason},
+            refund_status = #{order.refundStatus}, refund_remark = #{order.refundRemark},
+            refund_time = #{order.refundTime}, update_time = NOW()
+        WHERE id = #{order.id} AND status = #{previous}
     </update>
-
-    <select id="selectById" resultType="com.tcmmall.entity.Order">
-        SELECT * FROM `order` WHERE id = #{id}
+    <select id="selectById" resultType="Order">SELECT * FROM `order` WHERE id = #{id}</select>
+    <select id="lockById" resultType="Order">SELECT * FROM `order` WHERE id = #{id} FOR UPDATE</select>
+    <select id="lockByOrderNo" resultType="Order">SELECT * FROM `order` WHERE order_no = #{orderNo} FOR UPDATE</select>
+    <select id="selectByUserId" resultType="Order">
+        SELECT * FROM `order` WHERE user_id = #{userId}
+        <if test="status != null">AND status = #{status}</if>
+        ORDER BY create_time DESC, id DESC
     </select>
-
-    <select id="selectByOrderNo" resultType="com.tcmmall.entity.Order">
-        SELECT * FROM `order` WHERE order_no = #{orderNo}
-    </select>
-
-    <select id="selectByUserId" resultType="com.tcmmall.entity.Order">
-        SELECT * FROM `order` WHERE user_id = #{userId} ORDER BY create_time DESC
-    </select>
-
-    <select id="selectList" resultType="com.tcmmall.entity.Order">
-        SELECT * FROM `order` WHERE 1=1
+    <sql id="filter">
+        WHERE 1 = 1
         <if test="orderNo != null and orderNo != ''">AND order_no LIKE CONCAT('%', #{orderNo}, '%')</if>
         <if test="status != null">AND status = #{status}</if>
-        ORDER BY create_time DESC
-        LIMIT #{offset}, #{limit}
+    </sql>
+    <select id="selectList" resultType="Order">
+        SELECT * FROM `order` <include refid="filter"/>
+        ORDER BY create_time DESC, id DESC LIMIT #{limit} OFFSET #{offset}
     </select>
-
-    <select id="selectCount" resultType="java.lang.Long">
-        SELECT COUNT(*) FROM `order` WHERE 1=1
-        <if test="orderNo != null and orderNo != ''">AND order_no LIKE CONCAT('%', #{orderNo}, '%')</if>
-        <if test="status != null">AND status = #{status}</if>
-    </select>
-
-    <select id="selectRecent" resultType="com.tcmmall.entity.Order">
-        SELECT * FROM `order` ORDER BY create_time DESC LIMIT #{limit}
+    <select id="selectCount" resultType="long">SELECT COUNT(*) FROM `order` <include refid="filter"/></select>
+    <select id="exportBatch" resultType="Order">
+        SELECT * FROM `order` <include refid="filter"/>
+        <if test="beforeId != null">AND id &lt; #{beforeId}</if>
+        ORDER BY id DESC LIMIT 500
     </select>
 </mapper>

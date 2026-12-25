@@ -2,12 +2,12 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.tcmmall.mapper.RoleMapper">
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO role (name, code, description, status, create_time, update_time)
-        VALUES (#{name}, #{code}, #{description}, #{status}, NOW(), NOW())
+        INSERT INTO `role` (name, code, description, status, create_time, update_time)
+        VALUES (#{name}, #{code}, #{description}, COALESCE(#{status}, 1), NOW(), NOW())
     </insert>
 
     <update id="update">
-        UPDATE role
+        UPDATE `role`
         <set>
             <if test="name != null">name = #{name},</if>
             <if test="code != null">code = #{code},</if>
@@ -19,24 +19,33 @@
     </update>
 
     <delete id="deleteById">
-        DELETE FROM role WHERE id = #{id}
+        DELETE FROM `role` WHERE id = #{id}
     </delete>
 
     <select id="selectById" resultType="com.tcmmall.entity.Role">
-        SELECT * FROM role WHERE id = #{id}
+        SELECT * FROM `role` WHERE id = #{id}
     </select>
 
     <select id="selectList" resultType="com.tcmmall.entity.Role">
-        SELECT * FROM role WHERE status = 1
+        SELECT * FROM `role` WHERE 1 = 1
         <if test="keyword != null and keyword != ''">
             AND (name LIKE CONCAT('%', #{keyword}, '%') OR code LIKE CONCAT('%', #{keyword}, '%'))
         </if>
-        ORDER BY create_time DESC
+        ORDER BY id
     </select>
 
     <select id="selectByUserId" resultType="com.tcmmall.entity.Role">
-        SELECT r.* FROM role r
+        SELECT r.* FROM `role` r
         INNER JOIN user_role ur ON r.id = ur.role_id
-        WHERE ur.user_id = #{userId} AND r.status = 1
+        WHERE ur.user_id = #{userId} AND r.status = 1 ORDER BY r.id
+    </select>
+
+    <select id="selectAssignedByUserId" resultType="Role">
+        SELECT r.* FROM `role` r JOIN user_role ur ON r.id = ur.role_id
+        WHERE ur.user_id = #{userId} ORDER BY r.id
+    </select>
+
+    <select id="selectForUpdate" resultType="Role">
+        SELECT * FROM `role` WHERE id = #{id} FOR UPDATE
     </select>
 </mapper>

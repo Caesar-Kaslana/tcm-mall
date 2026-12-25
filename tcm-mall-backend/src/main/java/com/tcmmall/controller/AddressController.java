@@ -1,59 +1,53 @@
 package com.tcmmall.controller;
 
 import com.tcmmall.entity.Address;
-import com.tcmmall.entity.User;
+import com.tcmmall.mapper.AddressMapper;
+import com.tcmmall.security.AuthContext;
 import com.tcmmall.service.AddressService;
 import com.tcmmall.vo.Result;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
-import javax.servlet.http.HttpSession;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/address")
+@RequiredArgsConstructor
 public class AddressController {
-
-    @Autowired
-    private AddressService addressService;
+    private final AddressService service;
+    private final AddressMapper addresses;
+    private final AuthContext auth;
 
     @GetMapping("/list")
-    public Result<List<Address>> list(HttpSession session) {
-        User user = (User) session.getAttribute("user");
-        return Result.success(addressService.list(user.getId()));
+    public Result<List<Address>> list() {
+        return Result.success(addresses.selectByUserId(auth.userId()));
     }
 
     @PostMapping("/add")
-    public Result<Void> add(@RequestBody Address address, HttpSession session) {
-        User user = (User) session.getAttribute("user");
-        address.setUserId(user.getId());
-        addressService.add(address);
-        return Result.success();
+    public Result<Address> add(@Valid @RequestBody Address address) {
+        return Result.success(service.save(auth.userId(), address, true));
     }
 
     @PutMapping("/update")
-    public Result<Void> update(@RequestBody Address address, HttpSession session) {
-        User user = (User) session.getAttribute("user");
-        address.setUserId(user.getId());
-        addressService.update(address);
-        return Result.success();
+    public Result<Address> update(@Valid @RequestBody Address address) {
+        return Result.success(service.save(auth.userId(), address, false));
     }
 
     @DeleteMapping("/delete/{id}")
     public Result<Void> delete(@PathVariable Long id) {
-        addressService.delete(id);
+        service.delete(auth.userId(), id);
         return Result.success();
     }
 
     @GetMapping("/detail/{id}")
     public Result<Address> detail(@PathVariable Long id) {
-        return Result.success(addressService.getById(id));
+        return Result.success(service.owned(auth.userId(), id));
     }
 
     @PutMapping("/default/{id}")
-    public Result<Void> setDefault(@PathVariable Long id, HttpSession session) {
-        User user = (User) session.getAttribute("user");
-        addressService.setDefault(id, user.getId());
+    public Result<Void> setDefault(@PathVariable Long id) {
+        service.setDefault(auth.userId(), id);
         return Result.success();
     }
 }

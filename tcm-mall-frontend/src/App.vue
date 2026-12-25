@@ -1,13 +1,6 @@
-<template>
-  <AiFloat />
-  <router-view />
-</template>
-
 <script setup>
-import AiFloat from './components/AiFloat.vue'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 </script>
-
-<style>
-* { margin: 0; padding: 0; box-sizing: border-box; }
-body { font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif; background: #f5f7fa; }
-</style>
+<template>
+  <el-config-provider :locale="zhCn"><router-view /></el-config-provider>
+</template>

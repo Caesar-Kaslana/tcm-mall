@@ -1,45 +1,55 @@
 package com.tcmmall.controller;
 
+import com.tcmmall.annotation.PublicApi;
+import com.tcmmall.annotation.RequirePermission;
 import com.tcmmall.entity.Banner;
 import com.tcmmall.mapper.BannerMapper;
 import com.tcmmall.vo.Result;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+import static com.tcmmall.exception.BusinessException.require;
+
 @RestController
 @RequestMapping("/api")
+@RequiredArgsConstructor
 public class BannerController {
+    private final BannerMapper mapper;
 
-    @Autowired
-    private BannerMapper bannerMapper;
-
+    @PublicApi
     @GetMapping("/banner/list")
     public Result<List<Banner>> list() {
-        return Result.success(bannerMapper.selectList(1));
+        return Result.success(mapper.selectList(1));
     }
 
+    @RequirePermission("banner:manage")
     @GetMapping("/admin/banner/list")
     public Result<List<Banner>> adminList() {
-        return Result.success(bannerMapper.selectList(null));
+        return Result.success(mapper.selectList(null));
     }
 
+    @RequirePermission("banner:manage")
     @PostMapping("/admin/banner/add")
-    public Result<Void> add(@RequestBody Banner banner) {
-        bannerMapper.insert(banner);
-        return Result.success();
+    public Result<Banner> add(@Valid @RequestBody Banner body) {
+        mapper.insert(body);
+        return Result.success(mapper.selectById(body.getId()));
     }
 
+    @RequirePermission("banner:manage")
     @PutMapping("/admin/banner/update")
-    public Result<Void> update(@RequestBody Banner banner) {
-        bannerMapper.update(banner);
+    public Result<Void> update(@Valid @RequestBody Banner body) {
+        require(body.getId() != null, 400, "缺少记录ID");
+        require(mapper.update(body) == 1, 404, "记录不存在");
         return Result.success();
     }
 
+    @RequirePermission("banner:manage")
     @DeleteMapping("/admin/banner/delete/{id}")
     public Result<Void> delete(@PathVariable Long id) {
-        bannerMapper.deleteById(id);
+        require(mapper.deleteById(id) == 1, 404, "记录不存在");
         return Result.success();
     }
 }

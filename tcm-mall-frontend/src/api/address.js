@@ -1,7 +1,7 @@
-import request from '../utils/request'
-
-export const addressList = () => request.get('/address/list')
-export const addAddress = (data) => request.post('/address/add', data)
-export const updateAddress = (data) => request.put('/address/update', data)
-export const deleteAddress = (id) => request.delete(`/address/delete/${id}`)
-export const setDefaultAddress = (id) => request.put(`/address/default/${id}`)
+import http from '../utils/request'
+export const list = () => http.get('/address/list')
+export const add = (data) => http.post('/address/add', data)
+export const update = (data) => http.put('/address/update', data)
+export const remove = (id) => http.delete('/address/delete/' + id)
+export const detail = (id) => http.get('/address/detail/' + id)
+export const setDefault = (id) => http.put('/address/default/' + id)

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.tcmmall.mapper.DashboardMapper">
+    <!-- Revenue is recognized at payment and excludes orders with an approved refund. -->
+    <sql id="paid">status IN (1, 2, 3, 5)</sql>
+    <select id="totals" resultType="com.tcmmall.vo.Dashboard$Totals">
+        SELECT COUNT(CASE WHEN create_time >= #{today} AND create_time &lt; #{tomorrow} THEN 1 END) AS today_orders,
+               COUNT(*) AS all_orders,
+               COALESCE(SUM(CASE WHEN <include refid="paid"/> THEN total_amount END), 0.00) AS revenue,
+               COALESCE(SUM(CASE WHEN <include refid="paid"/> AND pay_time >= #{today} AND pay_time &lt; #{tomorrow}
+                                 THEN total_amount END), 0.00) AS today_revenue,
+               COUNT(CASE WHEN status = 1 THEN 1 END) AS pending_ship,
+               COUNT(CASE WHEN status = 5 AND refund_status = 1 THEN 1 END) AS pending_refund,
+               (SELECT COUNT(*) FROM goods) AS goods_count,
+               (SELECT COUNT(*) FROM goods WHERE status = 1 AND stock &lt; 10) AS low_stock
+        FROM `order`
+    </select>
+    <select id="trend" resultType="com.tcmmall.vo.Dashboard$Trend">
+        SELECT CAST(pay_time AS DATE) AS sale_date, SUM(total_amount) AS amount, COUNT(*) AS order_count
+        FROM `order` WHERE <include refid="paid"/> AND pay_time >= #{start} AND pay_time &lt; #{end}
+        GROUP BY CAST(pay_time AS DATE) ORDER BY sale_date
+    </select>
+    <select id="categorySales" resultType="com.tcmmall.vo.Dashboard$CategorySale">
+        SELECT COALESCE(p.name, c.name) AS category_name, SUM(d.subtotal) AS amount
+        FROM order_detail d JOIN `order` o ON d.order_id = o.id
+        JOIN goods g ON g.id = d.goods_id JOIN category c ON c.id = g.category_id
+        LEFT JOIN category p ON p.id = c.parent_id
+        WHERE o.status IN (1, 2, 3, 5)
+        GROUP BY COALESCE(p.name, c.name) ORDER BY amount DESC
+    </select>
+    <select id="topGoods" resultType="com.tcmmall.vo.Dashboard$TopGoods">
+        SELECT g.id, g.name, g.cover, SUM(d.quantity) AS units, SUM(d.subtotal) AS amount
+        FROM order_detail d JOIN `order` o ON d.order_id = o.id JOIN goods g ON g.id = d.goods_id
+        WHERE o.status IN (1, 2, 3, 5)
+        GROUP BY g.id, g.name, g.cover ORDER BY units DESC, amount DESC, g.id LIMIT 10
+    </select>
+    <select id="recentOrders" resultType="com.tcmmall.vo.Dashboard$RecentOrder">
+        SELECT id, order_no, total_amount, status, create_time FROM `order` ORDER BY create_time DESC, id DESC LIMIT 8
+    </select>
+    <select id="lowStockGoods" resultType="Goods">
+        SELECT * FROM goods WHERE status = 1 AND stock &lt; 10 ORDER BY stock, id LIMIT 10
+    </select>
+</mapper>

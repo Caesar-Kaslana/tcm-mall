@@ -1,6 +1,9 @@
 package com.tcmmall.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
+import lombok.ToString;
 
 import java.time.LocalDateTime;
 
@@ -8,7 +11,11 @@ import java.time.LocalDateTime;
 public class User {
     private Long id;
     private String username;
+    @ToString.Exclude
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
+    @JsonIgnore
+    private long tokenVersion;
     private String nickname;
     private String phone;
     private String email;

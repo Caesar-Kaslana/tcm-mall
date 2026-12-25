@@ -13,7 +13,17 @@
         </foreach>
     </insert>
 
+    <sql id="detailsWithReviewStatus">
+        SELECT d.*, EXISTS (
+            SELECT 1 FROM review r WHERE r.order_id = d.order_id AND r.goods_id = d.goods_id
+        ) AS reviewed FROM order_detail d
+    </sql>
     <select id="selectByOrderId" resultType="com.tcmmall.entity.OrderDetail">
-        SELECT * FROM order_detail WHERE order_id = #{orderId}
+        <include refid="detailsWithReviewStatus"/> WHERE d.order_id = #{orderId} ORDER BY d.goods_id
+    </select>
+    <select id="selectByOrderIds" resultType="OrderDetail">
+        <include refid="detailsWithReviewStatus"/> WHERE d.order_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY order_id, goods_id
     </select>
 </mapper>

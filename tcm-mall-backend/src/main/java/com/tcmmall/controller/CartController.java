@@ -1,46 +1,45 @@
 package com.tcmmall.controller;
 
+import com.tcmmall.dto.OrderRequests.AddCart;
+import com.tcmmall.dto.OrderRequests.Quantity;
 import com.tcmmall.entity.Cart;
-import com.tcmmall.entity.User;
+import com.tcmmall.mapper.CartMapper;
+import com.tcmmall.security.AuthContext;
 import com.tcmmall.service.CartService;
 import com.tcmmall.vo.Result;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
-import javax.servlet.http.HttpSession;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/cart")
+@RequiredArgsConstructor
 public class CartController {
-
-    @Autowired
-    private CartService cartService;
+    private final AuthContext auth;
+    private final CartService service;
+    private final CartMapper carts;
 
     @GetMapping("/list")
-    public Result<List<Cart>> list(HttpSession session) {
-        User user = (User) session.getAttribute("user");
-        return Result.success(cartService.list(user.getId()));
+    public Result<List<Cart>> list() {
+        return Result.success(carts.selectByUserId(auth.userId()));
     }
 
     @PostMapping("/add")
-    public Result<Void> add(@RequestBody Cart cart, HttpSession session) {
-        User user = (User) session.getAttribute("user");
-        cart.setUserId(user.getId());
-        cartService.add(cart);
-        return Result.success();
+    public Result<Cart> add(@Valid @RequestBody AddCart request) {
+        return Result.success(service.add(auth.userId(), request));
     }
 
     @PutMapping("/update/{id}")
-    public Result<Void> update(@PathVariable Long id, @RequestBody Map<String, Integer> params) {
-        cartService.updateQuantity(id, params.get("quantity"));
+    public Result<Void> update(@PathVariable Long id, @Valid @RequestBody Quantity request) {
+        service.update(auth.userId(), id, request.quantity());
         return Result.success();
     }
 
     @DeleteMapping("/delete/{id}")
     public Result<Void> delete(@PathVariable Long id) {
-        cartService.delete(id);
+        service.delete(auth.userId(), id);
         return Result.success();
     }
 }

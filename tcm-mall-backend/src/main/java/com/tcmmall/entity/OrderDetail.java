@@ -14,4 +14,5 @@ public class OrderDetail {
     private BigDecimal goodsPrice;
     private Integer quantity;
     private BigDecimal subtotal;
+    private boolean reviewed;
 }

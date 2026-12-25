@@ -1,79 +1,131 @@
+<script setup>
+import { ref, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { list, add, detail } from '../../api/purchase'
+import { adminGoods, goodsList } from '../../api/goods'
+import { useUserStore } from '../../store'
+import { usePage } from '../../utils/admin'
+import { money, dateTime } from '../../utils/mall'
+import { confirmAction } from '../../utils/actions'
+const filters = ref({}),
+  form = ref({}),
+  busy = ref(false),
+  show = ref(false),
+  options = ref([]),
+  record = ref()
+const { rows, total, page, load, loading } = usePage(list, filters)
+const route = useRoute(),
+  auth = useUserStore()
+async function search(keyword = '') {
+  const fetch = auth.hasPermission('goods:manage') ? adminGoods.list : goodsList
+  options.value = (await fetch({ keyword, pageSize: 100 })).list
+}
+async function open(id) {
+  form.value = { goodsId: id, quantity: 1, unitPrice: 0 }
+  await search(id ? String(route.query.name || '') : '')
+  show.value = true
+}
+onMounted(() => {
+  if (route.query.goodsId) return open(Number(route.query.goodsId))
+})
+async function save() {
+  const data = form.value
+  if (!data.goodsId || !data.quantity || data.unitPrice == null)
+    return ElMessage.warning('请填写商品、数量和采购单价')
+  if (!(await confirmAction('确认入库 ' + data.quantity + ' 件？库存将同步增加。'))) return
+  busy.value = true
+  try {
+    await add(data)
+    show.value = false
+    ElMessage.success('已完成采购入库')
+    await load(1)
+  } finally {
+    busy.value = false
+  }
+}
+async function view(id) {
+  record.value = await detail(id)
+}
+</script>
 <template>
-  <div class="admin-page">
-    <el-card>
-      <template #header>
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-          <div style="display: flex; gap: 10px;">
-            <el-input v-model="query.goodsName" placeholder="搜索商品" style="width: 200px;" @keyup.enter="fetchData" />
-            <el-button type="primary" @click="fetchData">搜索</el-button>
-          </div>
-          <el-button type="primary" @click="handleAdd">采购入库</el-button>
-        </div>
-      </template>
-      <el-table :data="list" style="width: 100%">
-        <el-table-column prop="purchaseNo" label="入库单号" />
-        <el-table-column prop="goodsName" label="商品" />
-        <el-table-column prop="quantity" label="入库数量" />
-        <el-table-column prop="unitPrice" label="单价" />
-        <el-table-column prop="totalPrice" label="总价" />
-        <el-table-column prop="supplier" label="供应商" />
-        <el-table-column prop="createTime" label="入库时间" />
-      </el-table>
-      <el-pagination background layout="prev, pager, next" :total="total" :page-size="query.pageSize" v-model:current-page="query.pageNum" @current-change="fetchData" style="margin-top: 20px; justify-content: center;" />
-    </el-card>
-
-    <el-dialog v-model="dialogVisible" title="采购入库" width="500px">
-      <el-form :model="form" label-width="100px">
+  <div class="panel stack">
+    <form class="toolbar" @submit.prevent="load(1)">
+      <el-input v-model.trim="filters.goodsName" maxlength="100" clearable placeholder="搜索采购商品" />
+      <el-button native-type="submit">查询</el-button>
+      <el-button type="primary" @click="open()">＋ 采购入库</el-button>
+    </form>
+    <el-table :data="rows" v-loading="loading">
+      <el-table-column label="采购单号" min-width="185">
+        <template #default="{ row }">
+          <button class="link" @click="view(row.id)">{{ row.purchaseNo }}</button>
+        </template>
+      </el-table-column>
+      <el-table-column prop="goodsName" label="商品" min-width="160" />
+      <el-table-column prop="quantity" label="数量" />
+      <el-table-column label="单价" min-width="110">
+        <template #default="{ row }">{{ money(row.unitPrice) }}</template>
+      </el-table-column>
+      <el-table-column label="采购金额" min-width="120">
+        <template #default="{ row }">{{ money(row.totalPrice) }}</template>
+      </el-table-column>
+      <el-table-column label="供应商" prop="supplier" min-width="150" />
+      <el-table-column label="入库时间" min-width="160">
+        <template #default="{ row }">{{ dateTime(row.createTime) }}</template>
+      </el-table-column>
+    </el-table>
+    <el-pagination
+      :total="total"
+      :current-page="page"
+      layout="total,prev,pager,next"
+      @current-change="load"
+    />
+    <el-dialog :model-value="!!record" width="460px" title="采购详情" @close="record = null">
+      <div v-if="record" class="stack">
+        <h3>{{ record.goodsName }}</h3>
+        <p>{{ record.purchaseNo }}　{{ dateTime(record.createTime) }}</p>
+        <p>{{ record.quantity }} × {{ money(record.unitPrice) }}　合计 {{ money(record.totalPrice) }}</p>
+        <p>供应商　{{ record.supplier }}</p>
+        <p class="prose">备注　{{ record.remark }}</p>
+      </div>
+    </el-dialog>
+    <el-dialog v-model="show" width="480px" title="新增采购入库">
+      <el-form label-width="90px">
         <el-form-item label="商品">
-          <el-select v-model="form.goodsId" placeholder="选择商品">
-            <el-option v-for="g in goodsList" :key="g.id" :label="g.name" :value="g.id" />
+          <el-select
+            v-model="form.goodsId"
+            remote
+            filterable
+            :remote-method="search"
+            placeholder="输入商品名检索"
+          >
+            <el-option
+              v-for="g in options"
+              :key="g.id"
+              :label="g.name + ' · 库存 ' + g.stock"
+              :value="g.id"
+            />
           </el-select>
         </el-form-item>
-        <el-form-item label="入库数量"><el-input-number v-model="form.quantity" :min="1" /></el-form-item>
-        <el-form-item label="采购单价"><el-input-number v-model="form.unitPrice" :min="0" :precision="2" /></el-form-item>
-        <el-form-item label="供应商"><el-input v-model="form.supplier" /></el-form-item>
-        <el-form-item label="备注"><el-input v-model="form.remark" type="textarea" /></el-form-item>
+        <el-form-item label="采购数量">
+          <el-input-number :min="1" :precision="0" v-model="form.quantity" />
+        </el-form-item>
+        <el-form-item label="采购单价">
+          <el-input-number :min="0" :precision="2" v-model="form.unitPrice" />
+        </el-form-item>
+        <el-form-item label="供应商">
+          <el-input v-model.trim="form.supplier" maxlength="100" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="form.remark" maxlength="255" type="textarea" />
+        </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="save">保存</el-button>
+        <div class="between">
+          <strong class="price">{{ money(form.quantity * form.unitPrice) }}</strong>
+          <el-button type="primary" :loading="busy" @click="save">确认入库</el-button>
+        </div>
       </template>
     </el-dialog>
   </div>
 </template>
-
-<script setup>
-import { reactive, ref, onMounted } from 'vue'
-import request from '../../utils/request'
-import { adminGoodsList } from '../../api/goods'
-import { ElMessage } from 'element-plus'
-
-const list = ref([])
-const goodsList = ref([])
-const total = ref(0)
-const dialogVisible = ref(false)
-const form = ref({})
-const query = reactive({ goodsName: '', pageNum: 1, pageSize: 10 })
-
-const fetchData = async () => {
-  const res = await request.get('/admin/purchase/list', { params: query })
-  list.value = res.data?.list || []
-  total.value = res.data?.total || 0
-}
-
-const fetchGoods = async () => {
-  const res = await adminGoodsList({ pageSize: 1000 })
-  goodsList.value = res.data?.list || []
-}
-
-const handleAdd = () => { form.value = {}; dialogVisible.value = true }
-
-const save = async () => {
-  await request.post('/admin/purchase/add', form.value)
-  ElMessage.success('入库成功')
-  dialogVisible.value = false
-  fetchData()
-}
-
-onMounted(() => { fetchData(); fetchGoods() })
-</script>

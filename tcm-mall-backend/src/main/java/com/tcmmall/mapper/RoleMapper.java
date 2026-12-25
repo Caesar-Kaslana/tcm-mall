@@ -12,4 +12,6 @@ public interface RoleMapper {
     Role selectById(Long id);
     List<Role> selectList(@Param("keyword") String keyword);
     List<Role> selectByUserId(Long userId);
+    List<Role> selectAssignedByUserId(Long userId);
+    Role selectForUpdate(Long id);
 }

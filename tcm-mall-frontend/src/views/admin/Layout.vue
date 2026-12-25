@@ -1,68 +1,136 @@
-<template>
-  <el-container class="admin-layout">
-    <el-aside width="220px" class="aside">
-      <div class="logo">中医商城后台</div>
-      <el-menu :default-active="activeIndex" router class="admin-menu" background-color="#304156" text-color="#bfcbd9" active-text-color="#409EFF">
-        <el-menu-item index="/admin"><el-icon><Odometer /></el-icon><span>仪表盘</span></el-menu-item>
-        <el-menu-item index="/admin/user"><el-icon><User /></el-icon><span>用户管理</span></el-menu-item>
-        <el-menu-item index="/admin/role"><el-icon><UserFilled /></el-icon><span>角色管理</span></el-menu-item>
-        <el-menu-item index="/admin/permission"><el-icon><Lock /></el-icon><span>权限管理</span></el-menu-item>
-        <el-menu-item index="/admin/category"><el-icon><Grid /></el-icon><span>分类管理</span></el-menu-item>
-        <el-menu-item index="/admin/goods"><el-icon><Goods /></el-icon><span>商品管理</span></el-menu-item>
-        <el-menu-item index="/admin/order"><el-icon><List /></el-icon><span>订单管理</span></el-menu-item>
-        <el-menu-item index="/admin/purchase"><el-icon><Box /></el-icon><span>进销存管理</span></el-menu-item>
-        <el-menu-item index="/admin/banner"><el-icon><Picture /></el-icon><span>轮播图管理</span></el-menu-item>
-        <el-menu-item index="/admin/notice"><el-icon><Bell /></el-icon><span>公告管理</span></el-menu-item>
-      </el-menu>
-    </el-aside>
-    <el-container>
-      <el-header class="admin-header">
-        <div class="header-right">
-          <el-dropdown>
-            <span class="user-info">{{ userStore.user?.nickname || userStore.user?.username }} <el-icon><ArrowDown /></el-icon></span>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item @click="$router.push('/')">返回前台</el-dropdown-item>
-                <el-dropdown-item divided @click="handleLogout">退出登录</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
-      </el-header>
-      <el-main class="admin-main">
-        <router-view />
-      </el-main>
-    </el-container>
-  </el-container>
-</template>
-
 <script setup>
-import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useUserStore } from '../../store'
-import { logout } from '../../api/user'
-import { ElMessage } from 'element-plus'
-
-const route = useRoute()
-const router = useRouter()
-const userStore = useUserStore()
-const activeIndex = computed(() => route.path)
-
-const handleLogout = async () => {
-  await logout()
-  userStore.logout()
-  ElMessage.success('退出成功')
-  router.push('/login')
-}
+import { computed, ref } from 'vue'
+import { modules } from '../../router'
+import { useActions } from '../../utils/actions'
+import Brand from '../../components/Brand.vue'
+import { Menu, Back } from '@element-plus/icons-vue'
+const { auth, signOut } = useActions(),
+  open = ref(false)
+const menu = computed(() => modules.filter((m) => auth.hasPermission(m.meta.permission)))
 </script>
-
+<template>
+  <div class="admin">
+    <div v-if="open" class="shade" @click="open = false" />
+    <aside :class="{ open }">
+      <Brand />
+      <small>商 城 管 理 系 统</small>
+      <nav>
+        <router-link
+          v-for="m in menu"
+          :key="m.path"
+          :to="m.path ? '/admin/' + m.path : '/admin'"
+          class="row"
+          @click="open = false"
+        >
+          <el-icon><component :is="m.meta.icon" /></el-icon>
+          {{ m.meta.title }}
+        </router-link>
+      </nav>
+      <router-link class="row" to="/">
+        <el-icon><Back /></el-icon>
+        返回商城
+      </router-link>
+    </aside>
+    <main>
+      <header class="between wrapline">
+        <div class="row">
+          <button class="toggle" aria-label="管理菜单" @click="open = true">
+            <el-icon><Menu /></el-icon>
+          </button>
+          <small>管理后台　/</small>
+          {{ $route.meta.title }}
+        </div>
+        <div class="row wrapline">
+          <span class="tag" v-for="r in auth.roles" :key="r.id">{{ r.name }}</span>
+          <b>{{ auth.user?.username }}</b>
+          <button class="muted" @click="signOut">退出</button>
+        </div>
+      </header>
+      <div class="workspace stack">
+        <h1>{{ $route.meta.title }}</h1>
+        <router-view />
+      </div>
+    </main>
+  </div>
+</template>
 <style scoped>
-.admin-layout { min-height: 100vh; }
-.aside { background: #304156; }
-.logo { height: 60px; line-height: 60px; text-align: center; color: #fff; font-size: 18px; font-weight: bold; border-bottom: 1px solid #1f2d3d; }
-.admin-menu { border-right: none; }
-.admin-header { background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.1); display: flex; align-items: center; justify-content: flex-end; }
-.header-right { display: flex; align-items: center; }
-.user-info { cursor: pointer; color: #606266; }
-.admin-main { background: #f0f2f5; padding: 20px; }
+aside {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 40;
+  background: var(--tcm-sidebar);
+  width: 222px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 25px 16px;
+  color: #f7ecd8;
+  overflow: auto;
+}
+aside small {
+  color: #c4ac82;
+  text-align: center;
+}
+aside .brand {
+  justify-content: center;
+}
+nav {
+  margin: 12px 0;
+  flex: 1;
+}
+aside a:not(.brand) {
+  color: #c8d3c9;
+  padding: 10px 20px;
+  border-radius: 9px;
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+aside a.router-link-exact-active,
+aside a:not(.brand):hover {
+  color: white;
+  background: #355943;
+}
+aside .el-icon {
+  color: #d8bb8d;
+  font-size: 18px;
+}
+main {
+  margin-left: 222px;
+}
+header {
+  padding: 17px 3%;
+  background: var(--tcm-surface);
+  border-bottom: 1px solid var(--tcm-border);
+}
+.workspace {
+  padding: 26px 3% 54px;
+  max-width: 1680px;
+  margin: auto;
+}
+.workspace h1 {
+  font-size: 26px;
+}
+.toggle {
+  display: none;
+}
+@media (max-width: 940px) {
+  .toggle {
+    display: block;
+  }
+  aside {
+    display: none;
+  }
+  aside.open {
+    display: flex;
+  }
+  .shade {
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: #17241f66;
+  }
+  main {
+    margin: 0;
+  }
+}
 </style>

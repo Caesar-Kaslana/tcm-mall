@@ -5,21 +5,35 @@
 .settings/
 .project
 .classpath
+*.ipr
+*.iws
+*.code-workspace
 
 # ===== Backend =====
 tcm-mall-backend/target/
+uploads/
 *.war
 *.class
-*.log
 
 # ===== Frontend =====
 tcm-mall-frontend/node_modules/
 tcm-mall-frontend/dist/
 tcm-mall-frontend/.vite/
+coverage/
 
 # ===== Sensitive Config =====
-# All secrets in one file — never commit this
+.env
+.env.*
+!.env.example
 tcm-mall-backend/src/main/resources/secrets.properties
+
+# ===== Logs & temporary files =====
+logs/
+*.log
+*.log.*
+*.tmp
+*.bak
+hs_err_pid*
 
 # ===== OS =====
 .DS_Store

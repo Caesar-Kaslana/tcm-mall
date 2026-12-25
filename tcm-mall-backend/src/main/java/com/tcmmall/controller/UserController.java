@@ -1,62 +1,57 @@
 package com.tcmmall.controller;
 
+import com.tcmmall.annotation.PublicApi;
+import com.tcmmall.dto.AccountRequests.*;
 import com.tcmmall.entity.User;
+import com.tcmmall.mapper.UserMapper;
+import com.tcmmall.security.AuthContext;
 import com.tcmmall.service.UserService;
 import com.tcmmall.vo.Result;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
-
-import javax.servlet.http.HttpSession;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/user")
+@RequiredArgsConstructor
 public class UserController {
+    private final UserService accounts;
+    private final UserMapper users;
+    private final AuthContext auth;
 
-    @Autowired
-    private UserService userService;
-
+    @PublicApi
     @PostMapping("/login")
-    public Result<Map<String, Object>> login(@RequestBody Map<String, String> params, HttpSession session) {
-        Map<String, Object> data = userService.login(params.get("username"), params.get("password"), session);
-        return Result.success(data);
+    public Result<UserService.LoginResult> login(@Valid @RequestBody Login request) {
+        return Result.success(accounts.login(request));
     }
 
+    @PublicApi
     @PostMapping("/register")
-    public Result<Void> register(@RequestBody User user) {
-        userService.register(user);
+    public Result<Void> register(@Valid @RequestBody Register request) {
+        accounts.register(request);
         return Result.success();
     }
 
     @PostMapping("/logout")
-    public Result<Void> logout(HttpSession session) {
-        session.invalidate();
+    public Result<Void> logout() {
+        users.revokeTokens(auth.userId());
         return Result.success();
     }
 
     @GetMapping("/info")
-    public Result<User> info(HttpSession session) {
-        User user = (User) session.getAttribute("user");
-        return Result.success(userService.getById(user.getId()));
+    public Result<User> info() {
+        return Result.success(users.selectById(auth.userId()));
     }
 
     @PutMapping("/update")
-    public Result<Void> update(@RequestBody User user, HttpSession session) {
-        User current = (User) session.getAttribute("user");
-        user.setId(current.getId());
-        userService.update(user);
+    public Result<Void> update(@Valid @RequestBody Profile request) {
+        users.update(auth.userId(), request);
         return Result.success();
     }
 
     @PutMapping("/password")
-    public Result<Void> password(@RequestBody Map<String, String> params, HttpSession session) {
-        User current = (User) session.getAttribute("user");
-        userService.updatePassword(current.getId(), params.get("oldPassword"), params.get("newPassword"));
+    public Result<Void> password(@Valid @RequestBody Password request) {
+        accounts.changePassword(auth.userId(), request);
         return Result.success();
-    }
-
-    @GetMapping("/list")
-    public Result<?> list(@RequestParam(required = false) String keyword) {
-        return Result.success(userService.list(keyword));
     }
 }

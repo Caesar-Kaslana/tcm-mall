@@ -1,39 +1,34 @@
 package com.tcmmall.interceptor;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tcmmall.entity.User;
-import com.tcmmall.vo.Result;
+import com.tcmmall.annotation.RequirePermission;
+import com.tcmmall.security.AuthContext;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.stereotype.Component;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
-import javax.servlet.http.HttpSession;
-import java.util.List;
+import static com.tcmmall.exception.BusinessException.require;
 
+@Component
+@RequiredArgsConstructor
 public class PermissionInterceptor implements HandlerInterceptor {
+    private final AuthContext auth;
 
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        HttpSession session = request.getSession();
-        User user = (User) session.getAttribute("user");
-        if (user == null) {
-            response.setContentType("application/json;charset=UTF-8");
-            response.getWriter().write(new ObjectMapper().writeValueAsString(Result.error(401, "未登录或登录已过期")));
-            return false;
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        if (!(handler instanceof HandlerMethod method)) return true;
+        require(auth.userId() != null, 401, "请先登录");
+        RequirePermission grant = method.getMethodAnnotation(RequirePermission.class);
+        if (grant == null) {
+            grant = AnnotatedElementUtils.findMergedAnnotation(method.getBeanType(), RequirePermission.class);
         }
-        List<String> permissions = (List<String>) session.getAttribute("permissions");
-        if (permissions == null || permissions.isEmpty()) {
-            response.setContentType("application/json;charset=UTF-8");
-            response.getWriter().write(new ObjectMapper().writeValueAsString(Result.error(403, "无权限访问")));
-            return false;
-        }
-        String uri = request.getRequestURI();
-        boolean hasPermission = permissions.stream().anyMatch(uri::contains);
-        if (!hasPermission && !permissions.contains("*")) {
-            response.setContentType("application/json;charset=UTF-8");
-            response.getWriter().write(new ObjectMapper().writeValueAsString(Result.error(403, "无权限访问")));
-            return false;
-        }
+        // Unannotated admin methods are closed by default, including for the built-in administrator.
+        require(grant != null && (auth.isSuperAdmin() ||
+                (auth.permissionCodes().contains("admin") && auth.permissionCodes().contains(grant.value()))),
+                403, "无权限访问");
         return true;
     }
 }

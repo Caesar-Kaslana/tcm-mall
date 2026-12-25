@@ -3,7 +3,8 @@
 <mapper namespace="com.tcmmall.mapper.PermissionMapper">
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO permission (name, code, url, type, parent_id, sort, icon, status, create_time)
-        VALUES (#{name}, #{code}, #{url}, #{type}, #{parentId}, #{sort}, #{icon}, #{status}, NOW())
+        VALUES (#{name}, #{code}, #{url}, COALESCE(#{type}, 1), COALESCE(#{parentId}, 0),
+                COALESCE(#{sort}, 0), #{icon}, COALESCE(#{status}, 1), NOW())
     </insert>
 
     <update id="update">
@@ -29,8 +30,12 @@
         SELECT * FROM permission WHERE id = #{id}
     </select>
 
+    <select id="selectTreeForUpdate" resultType="Permission">
+        SELECT id, parent_id FROM permission ORDER BY id FOR UPDATE
+    </select>
+
     <select id="selectList" resultType="com.tcmmall.entity.Permission">
-        SELECT * FROM permission WHERE status = 1
+        SELECT * FROM permission WHERE 1 = 1
         <if test="type != null">AND type = #{type}</if>
         ORDER BY sort ASC
     </select>
@@ -38,7 +43,7 @@
     <select id="selectByRoleId" resultType="com.tcmmall.entity.Permission">
         SELECT p.* FROM permission p
         INNER JOIN role_permission rp ON p.id = rp.permission_id
-        WHERE rp.role_id = #{roleId} AND p.status = 1
+        WHERE rp.role_id = #{roleId}
         ORDER BY p.sort ASC
     </select>
 
@@ -52,7 +57,7 @@
                     #{roleId}
                 </foreach>
                 AND p.status = 1
-                ORDER BY p.sort ASC
+                ORDER BY p.parent_id, p.sort, p.id
             </when>
             <otherwise>
                 SELECT * FROM permission WHERE 1 = 0

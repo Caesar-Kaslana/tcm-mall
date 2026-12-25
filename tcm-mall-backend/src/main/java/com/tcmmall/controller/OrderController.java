@@ -1,86 +1,62 @@
 package com.tcmmall.controller;
 
+import com.tcmmall.dto.OrderRequests.*;
 import com.tcmmall.entity.Order;
-import com.tcmmall.entity.User;
+import com.tcmmall.security.AuthContext;
 import com.tcmmall.service.OrderService;
-import com.tcmmall.vo.PageResult;
 import com.tcmmall.vo.Result;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
-import javax.servlet.http.HttpSession;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/order")
+@RequiredArgsConstructor
 public class OrderController {
+    private final AuthContext auth;
+    private final OrderService orders;
 
-    @Autowired
-    private OrderService orderService;
-
-    @PostMapping("/order/create")
-    public Result<Order> create(@RequestBody Map<String, Object> params, HttpSession session) {
-        User user = (User) session.getAttribute("user");
-        Long addressId = Long.valueOf(params.get("addressId").toString());
-        String remark = params.get("remark") != null ? params.get("remark").toString() : "";
-        List<?> cartIdsRaw = params.get("cartIds") != null ? (List<?>) params.get("cartIds") : null;
-        List<Long> cartIds = null;
-        if (cartIdsRaw != null) {
-            cartIds = new ArrayList<>();
-            for (Object o : cartIdsRaw) {
-                cartIds.add(Long.valueOf(o.toString()));
-            }
-        }
-        return Result.success(orderService.createOrder(user.getId(), addressId, remark, cartIds));
+    @PostMapping("/create")
+    public Result<Order> create(@Valid @RequestBody Checkout request) {
+        return Result.success(orders.checkout(auth.userId(), request));
     }
 
-    @GetMapping("/order/list")
-    public Result<List<Order>> list(HttpSession session) {
-        User user = (User) session.getAttribute("user");
-        return Result.success(orderService.listByUserId(user.getId()));
+    @PostMapping("/buy-now")
+    public Result<Order> buyNow(@Valid @RequestBody BuyNow request) {
+        return Result.success(orders.buyNow(auth.userId(), request));
     }
 
-    @GetMapping("/order/detail/{id}")
+    @GetMapping("/list")
+    public Result<List<Order>> list(@RequestParam(required = false) @Min(0) @Max(6) Integer status) {
+        return Result.success(orders.mine(auth.userId(), status));
+    }
+
+    @GetMapping("/detail/{id}")
     public Result<Order> detail(@PathVariable Long id) {
-        return Result.success(orderService.getById(id));
+        return Result.success(orders.detail(id, auth.userId()));
     }
 
-    @PostMapping("/order/pay")
-    public Result<Void> pay(@RequestBody Map<String, String> params) {
-        orderService.payOrder(params.get("orderNo"));
-        return Result.success();
+    @PostMapping("/pay")
+    public Result<Order> pay(@Valid @RequestBody Payment request) {
+        return Result.success(orders.pay(auth.userId(), request));
     }
 
-    @PutMapping("/order/receive/{id}")
-    public Result<Void> receive(@PathVariable Long id) {
-        orderService.receiveOrder(id);
-        return Result.success();
+    @PutMapping("/receive/{id}")
+    public Result<Order> receive(@PathVariable Long id) {
+        return Result.success(orders.receive(auth.userId(), id));
     }
 
-    @PutMapping("/order/cancel/{id}")
-    public Result<Void> cancel(@PathVariable Long id) {
-        orderService.cancelOrder(id);
-        return Result.success();
+    @PutMapping("/cancel/{id}")
+    public Result<Order> cancel(@PathVariable Long id) {
+        return Result.success(orders.cancel(auth.userId(), id));
     }
 
-    @GetMapping("/admin/order/list")
-    public Result<PageResult<Order>> adminList(@RequestParam(required = false) String orderNo,
-                                                @RequestParam(required = false) Integer status,
-                                                @RequestParam(defaultValue = "1") Integer pageNum,
-                                                @RequestParam(defaultValue = "10") Integer pageSize) {
-        return Result.success(orderService.page(orderNo, status, pageNum, pageSize));
-    }
-
-    @PutMapping("/admin/order/ship/{id}")
-    public Result<Void> ship(@PathVariable Long id) {
-        orderService.shipOrder(id);
-        return Result.success();
-    }
-
-    @GetMapping("/admin/order/statistics")
-    public Result<Map<String, Object>> statistics() {
-        return Result.success(orderService.statistics());
+    @PostMapping("/refund/{id}")
+    public Result<Order> refund(@PathVariable Long id, @Valid @RequestBody Refund request) {
+        return Result.success(orders.applyRefund(auth.userId(), id, request.reason()));
     }
 }

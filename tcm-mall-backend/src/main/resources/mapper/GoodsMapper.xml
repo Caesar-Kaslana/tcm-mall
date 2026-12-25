@@ -1,74 +1,96 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.tcmmall.mapper.GoodsMapper">
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO goods (name, category_id, category_name, cover, price, stock, sales, description, effect, usage, contraindication, status, create_time, update_time)
-        VALUES (#{name}, #{categoryId}, #{categoryName}, #{cover}, #{price}, #{stock}, #{sales}, #{description}, #{effect}, #{usage}, #{contraindication}, #{status}, NOW(), NOW())
+        INSERT INTO goods (name, category_id, category_name, cover, price, stock, description,
+                           effect, `usage`, contraindication, origin, nature, spec, tags, status)
+        VALUES (#{name}, #{categoryId}, #{categoryName}, #{cover}, #{price}, COALESCE(#{stock}, 0),
+                #{description}, #{effect}, #{usage}, #{contraindication}, #{origin}, #{nature}, #{spec},
+                #{tags}, COALESCE(#{status}, 1))
     </insert>
-
     <update id="update">
         UPDATE goods
         <set>
             <if test="name != null">name = #{name},</if>
-            <if test="categoryId != null">category_id = #{categoryId},</if>
-            <if test="categoryName != null">category_name = #{categoryName},</if>
+            <if test="categoryId != null">category_id = #{categoryId}, category_name = #{categoryName},</if>
             <if test="cover != null">cover = #{cover},</if>
             <if test="price != null">price = #{price},</if>
-            <if test="stock != null">stock = #{stock},</if>
-            <if test="sales != null">sales = #{sales},</if>
             <if test="description != null">description = #{description},</if>
             <if test="effect != null">effect = #{effect},</if>
-            <if test="usage != null">usage = #{usage},</if>
+            <if test="usage != null">`usage` = #{usage},</if>
             <if test="contraindication != null">contraindication = #{contraindication},</if>
+            <if test="origin != null">origin = #{origin},</if>
+            <if test="nature != null">nature = #{nature},</if>
+            <if test="spec != null">spec = #{spec},</if>
+            <if test="tags != null">tags = #{tags},</if>
             <if test="status != null">status = #{status},</if>
             update_time = NOW()
         </set>
         WHERE id = #{id}
     </update>
-
-    <delete id="deleteById">
-        DELETE FROM goods WHERE id = #{id}
-    </delete>
-
-    <select id="selectById" resultType="com.tcmmall.entity.Goods">
-        SELECT * FROM goods WHERE id = #{id}
-    </select>
-
-    <select id="selectList" resultType="com.tcmmall.entity.Goods">
-        SELECT * FROM goods WHERE 1=1
-        <if test="categoryId != null">AND category_id = #{categoryId}</if>
-        <if test="keyword != null and keyword != ''">AND name LIKE CONCAT('%', #{keyword}, '%')</if>
-        <if test="status != null">AND status = #{status}</if>
-        ORDER BY create_time DESC
-    </select>
-
-    <select id="selectPage" resultType="com.tcmmall.entity.Goods">
-        SELECT * FROM goods WHERE 1=1
-        <if test="categoryId != null">AND category_id = #{categoryId}</if>
-        <if test="keyword != null and keyword != ''">AND name LIKE CONCAT('%', #{keyword}, '%')</if>
-        ORDER BY create_time DESC
-        LIMIT #{offset}, #{limit}
-    </select>
-
-    <select id="selectCount" resultType="java.lang.Long">
-        SELECT COUNT(*) FROM goods WHERE 1=1
-        <if test="categoryId != null">AND category_id = #{categoryId}</if>
-        <if test="keyword != null and keyword != ''">AND name LIKE CONCAT('%', #{keyword}, '%')</if>
-    </select>
-
-    <update id="updateStock">
-        UPDATE goods SET stock = #{stock}, update_time = NOW() WHERE id = #{id}
-    </update>
-
-    <update id="updateSales">
-        UPDATE goods SET sales = #{sales}, update_time = NOW() WHERE id = #{id}
-    </update>
-
     <update id="updateStatus">
         UPDATE goods SET status = #{status}, update_time = NOW() WHERE id = #{id}
     </update>
-
-    <select id="selectLowStock" resultType="com.tcmmall.entity.Goods">
-        SELECT * FROM goods WHERE stock &lt;= #{threshold} AND status = 1 ORDER BY stock ASC
+    <update id="renameCategory">
+        UPDATE goods SET category_name = #{categoryName} WHERE category_id = #{categoryId}
+    </update>
+    <update id="deductStock">
+        UPDATE goods SET stock = stock - #{qty}, sales = sales + #{qty}, update_time = NOW()
+        WHERE id = #{id} AND status = 1 AND stock >= #{qty} AND #{qty} > 0
+    </update>
+    <update id="restoreStock">
+        UPDATE goods SET stock = stock + #{qty},
+            sales = CASE WHEN sales >= #{qty} THEN sales - #{qty} ELSE 0 END, update_time = NOW()
+        WHERE id = #{id} AND #{qty} > 0
+    </update>
+    <update id="increaseStock">
+        UPDATE goods SET stock = stock + #{qty}, update_time = NOW() WHERE id = #{id} AND #{qty} > 0
+    </update>
+    <update id="refreshRating">
+        UPDATE goods SET
+            rating = COALESCE((SELECT ROUND(AVG(rating), 2) FROM review WHERE goods_id = #{id} AND status = 1), 5.00),
+            review_count = (SELECT COUNT(*) FROM review WHERE goods_id = #{id} AND status = 1)
+        WHERE id = #{id}
+    </update>
+    <delete id="deleteById">DELETE FROM goods WHERE id = #{id}</delete>
+    <select id="selectById" resultType="Goods">SELECT * FROM goods WHERE id = #{id}</select>
+    <select id="selectForUpdate" resultType="Goods">SELECT * FROM goods WHERE id = #{id} FOR UPDATE</select>
+    <sql id="filter">
+        <where>
+            <if test="status != null">AND status = #{status}</if>
+            <if test="categories != null">
+                AND category_id IN
+                <foreach collection="categories" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </if>
+            <if test="q.keyword != null and q.keyword != ''">
+                AND (name LIKE CONCAT('%', #{q.keyword}, '%') OR effect LIKE CONCAT('%', #{q.keyword}, '%')
+                  OR tags LIKE CONCAT('%', #{q.keyword}, '%') OR description LIKE CONCAT('%', #{q.keyword}, '%'))
+            </if>
+            <if test="q.minPrice != null">AND price >= #{q.minPrice}</if>
+            <if test="q.maxPrice != null">AND price &lt;= #{q.maxPrice}</if>
+        </where>
+    </sql>
+    <select id="selectPage" resultType="Goods">
+        SELECT * FROM goods <include refid="filter"/>
+        ORDER BY
+        <choose>
+            <when test="q.sort == 'sales_desc'">sales DESC,</when>
+            <when test="q.sort == 'price_asc'">price ASC,</when>
+            <when test="q.sort == 'price_desc'">price DESC,</when>
+        </choose>
+        id DESC LIMIT #{q.pageSize} OFFSET #{q.offset}
+    </select>
+    <select id="selectCount" resultType="long">
+        SELECT COUNT(*) FROM goods <include refid="filter"/>
+    </select>
+    <select id="selectLowStock" resultType="Goods">
+        SELECT * FROM goods WHERE status = 1 AND stock &lt; #{threshold} ORDER BY stock, id
+    </select>
+    <select id="searchInStock" resultType="Goods">
+        SELECT * FROM goods WHERE status = 1 AND stock > 0 AND
+        <foreach collection="terms" item="term" open="(" separator=" OR " close=")">
+            LOCATE(#{term}, CONCAT_WS(' ', name, category_name, tags, origin, effect, description)) > 0
+        </foreach>
+        ORDER BY sales DESC, id LIMIT 100
     </select>
 </mapper>
